@@ -11,14 +11,14 @@ const searchQuery = ref('');
 const isLoading = ref(false);
 const message = ref('');
 
-// Data Projects, About, dan Foto me.jpg
+// Data Projects, About, dan Foto Slider me.jpg
 const projects = ref([]);
 const aboutForm = reactive({
   title: '',
   bio: '',
 });
-const photoFile = ref(null);
-const currentPhotoUrl = ref('');
+const photoFiles = ref([]);
+const currentPhotoUrls = ref([]);
 const isUploadingPhoto = ref(false);
 
 // Form input project (untuk create & update)
@@ -39,6 +39,12 @@ function handleAuthError(error) {
   }
 }
 
+// Format URL foto absolut
+function getFullPhotoUrl(url) {
+  if (!url) return '';
+  return url.startsWith('http') ? url : `http://localhost:8000${url}`;
+}
+
 // Load semua data dari Laravel API
 async function loadData() {
   isLoading.value = true;
@@ -53,8 +59,16 @@ async function loadData() {
       aboutForm.title = resPortfolio.data.about.title || '';
       aboutForm.bio = resPortfolio.data.about.bio || '';
     }
+    
+    // Normalisasi data me_photo (mendukung array maupun single string)
     if (resPortfolio.data.me_photo) {
-      currentPhotoUrl.value = resPortfolio.data.me_photo;
+      if (Array.isArray(resPortfolio.data.me_photo)) {
+        currentPhotoUrls.value = resPortfolio.data.me_photo;
+      } else {
+        currentPhotoUrls.value = [resPortfolio.data.me_photo];
+      }
+    } else {
+      currentPhotoUrls.value = [];
     }
   } catch (error) {
     console.error('Gagal mengambil data:', error);
@@ -157,32 +171,45 @@ async function saveAbout() {
   }
 }
 
-// Handler pemilihan file foto me.jpg
+// Handler pemilihan banyak file foto untuk slider
 function onFileChange(e) {
-  const file = e.target.files[0];
-  if (file) {
-    photoFile.value = file;
+  const files = e.target.files;
+  if (files && files.length > 0) {
+    photoFiles.value = Array.from(files);
   }
 }
 
-// Upload foto me.jpg
+// Upload foto slider me.jpg (Mendukung Multi-Upload & Single-Upload Fallback)
 async function uploadMePhoto() {
-  if (!photoFile.value) {
-    alert('Pilih file gambar terlebih dahulu!');
+  if (photoFiles.value.length === 0) {
+    alert('Pilih minimal satu file gambar!');
     return;
   }
 
   const formData = new FormData();
-  formData.append('photo', photoFile.value);
+  
+  // Mengirim file sebagai array (photos[]) dan fallback single (photo)
+  photoFiles.value.forEach((file) => {
+    formData.append('photos[]', file);
+  });
+  formData.append('photo', photoFiles.value[0]);
 
   isUploadingPhoto.value = true;
   try {
     const res = await api.post('/settings/upload-photo', formData, {
       headers: { 'Content-Type': 'multipart/form-data' },
     });
-    currentPhotoUrl.value = res.data.photo_url;
-    photoFile.value = null;
-    alert('Foto me.jpg berhasil diperbarui!');
+
+    // Menangani kembalian array photos maupun single photo_url
+    if (res.data.photos && Array.isArray(res.data.photos)) {
+      currentPhotoUrls.value = res.data.photos;
+    } else if (res.data.photo_url) {
+      currentPhotoUrls.value = [res.data.photo_url];
+    }
+    
+    photoFiles.value = [];
+    alert('Foto slider me.jpg berhasil diperbarui!');
+    await loadData();
   } catch (error) {
     console.error('Gagal upload gambar:', error);
     handleAuthError(error);
@@ -366,9 +393,9 @@ function goBackHome() {
         </form>
       </section>
 
-      <!-- 3. TAB ABOUT ME & UPLOAD FOTO -->
+      <!-- 3. TAB ABOUT ME & UPLOAD FOTO SLIDER -->
       <section v-else-if="currentTab === 'about'" class="content-section">
-        <h1 class="page-title">pengaturan about & foto</h1>
+        <h1 class="page-title">pengaturan about & foto slider</h1>
 
         <!-- Form Teks About -->
         <form class="minimal-form" @submit.prevent="saveAbout">
@@ -399,17 +426,21 @@ function goBackHome() {
           </div>
         </form>
 
-        <!-- Form Upload me.jpg -->
+        <!-- Form Upload Slider me.jpg -->
         <div class="photo-section">
-          <h2 class="sub-title">foto profil (me.jpg)</h2>
+          <h2 class="sub-title">foto profil slider (me.jpg)</h2>
           <div class="form-group">
-            <label>pilih file gambar baru</label>
+            <label>pilih gambar (bisa pilih lebih dari 1 file untuk slider):</label>
             <input
               type="file"
+              multiple
               accept="image/jpeg,image/png,image/jpg,image/webp"
               class="file-input"
               @change="onFileChange"
             />
+            <small v-if="photoFiles.length > 0" class="file-count-label">
+              {{ photoFiles.length }} file terpilih
+            </small>
           </div>
 
           <button
@@ -418,14 +449,21 @@ function goBackHome() {
             :disabled="isUploadingPhoto"
             @click="uploadMePhoto"
           >
-            {{ isUploadingPhoto ? 'mengunggah...' : 'unggah me.jpg' }}
+            {{ isUploadingPhoto ? 'mengunggah...' : 'unggah foto slider' }}
           </button>
 
-          <!-- Tampilan Preview Gambar Aktif -->
-          <div v-if="currentPhotoUrl" class="photo-preview-wrap">
-            <span class="preview-label">foto aktif saat ini:</span>
-            <div class="preview-box">
-              <img :src="currentPhotoUrl" alt="Preview me.jpg" class="preview-img" />
+          <!-- Tampilan Preview Galeri Slider Aktif -->
+          <div v-if="currentPhotoUrls.length > 0" class="photo-preview-wrap">
+            <span class="preview-label">foto aktif di slider ({{ currentPhotoUrls.length }}):</span>
+            <div class="preview-grid">
+              <div
+                v-for="(url, idx) in currentPhotoUrls"
+                :key="idx"
+                class="preview-box"
+              >
+                <img :src="getFullPhotoUrl(url)" :alt="`Foto ${idx + 1}`" class="preview-img" />
+                <span class="preview-badge">slide #{{ idx + 1 }}</span>
+              </div>
             </div>
           </div>
         </div>
@@ -724,9 +762,9 @@ function goBackHome() {
   margin-top: 28px;
 }
 
-/* Bagian Upload Foto Profil */
+/* Bagian Upload Foto Profil Slider */
 .photo-section {
-  max-width: 500px;
+  max-width: 580px;
   margin-top: 48px;
   padding-top: 36px;
   border-top: 1px dashed #e0e0e0;
@@ -738,28 +776,53 @@ function goBackHome() {
   color: #555555;
 }
 
+.file-count-label {
+  display: block;
+  margin-top: 6px;
+  color: #2e7d32;
+  font-size: 12px;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}
+
 .photo-preview-wrap {
-  margin-top: 20px;
+  margin-top: 24px;
 }
 
 .preview-label {
   display: block;
   font-size: 12px;
   color: #888888;
-  margin-bottom: 8px;
+  margin-bottom: 12px;
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
 }
 
+.preview-grid {
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
 .preview-box {
-  width: 140px;
+  width: 120px;
   border: 1px solid #111111;
   padding: 4px;
   background: #fafafa;
+  position: relative;
 }
 
 .preview-img {
   width: 100%;
-  height: auto;
+  height: 110px;
+  object-fit: cover;
   display: block;
+}
+
+.preview-badge {
+  display: block;
+  font-size: 10px;
+  text-align: center;
+  margin-top: 4px;
+  color: #555555;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
 }
 </style>

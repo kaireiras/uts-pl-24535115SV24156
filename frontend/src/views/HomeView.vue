@@ -22,6 +22,55 @@ let timer = null;
 // State input pencarian di jendela Works
 const worksSearchQuery = ref('');
 
+// ==========================================
+// STATE & METODE SLIDER FOTO (CAROUSEL)
+// ==========================================
+const currentPhotoIndex = ref(0);
+
+// Menormalkan data foto dari backend menjadi array
+const photoList = computed(() => {
+  const photo = portfolioData.value.me_photo;
+  if (!photo) return [];
+
+  // Jika berbentuk string JSON
+  if (typeof photo === 'string' && (photo.startsWith('[') || photo.startsWith('{'))) {
+    try {
+      const parsed = JSON.parse(photo);
+      return Array.isArray(parsed) ? parsed : [parsed];
+    } catch (e) {
+      return [photo];
+    }
+  }
+
+  // Jika sudah berupa array
+  if (Array.isArray(photo)) {
+    return photo;
+  }
+
+  // Jika berupa string URL tunggal
+  return [photo];
+});
+
+function nextPhoto() {
+  if (photoList.value.length === 0) return;
+  currentPhotoIndex.value = (currentPhotoIndex.value + 1) % photoList.value.length;
+}
+
+function prevPhoto() {
+  if (photoList.value.length === 0) return;
+  currentPhotoIndex.value = (currentPhotoIndex.value - 1 + photoList.value.length) % photoList.value.length;
+}
+
+function setPhotoIndex(index) {
+  currentPhotoIndex.value = index;
+}
+
+// Memastikan URL valid ke port 8000
+function getFullPhotoUrl(url) {
+  if (!url) return '';
+  return url.startsWith('http') ? url : `http://localhost:8000${url}`;
+}
+
 // Filter daftar proyek berdasarkan input judul atau deskripsi
 const filteredWorks = computed(() => {
   const list = portfolioData.value.all_projects || [];
@@ -93,7 +142,7 @@ function centerWindows() {
   windows.works.left = Math.max(30, midX - 210);
   windows.works.top = Math.max(60, midY - 140);
 
-  // Window Photo me.jpg (Lebar 280px)
+  // Window Photo me.jpg (Lebar 300px)
   windows.photo.left = Math.max(50, midX + 160);
   windows.photo.top = Math.max(60, midY - 160);
 }
@@ -302,10 +351,11 @@ onUnmounted(() => {
         </div>
       </div>
 
-      <!-- Jendela 4: me.jpg (Foto Profil) -->
+      <!-- Jendela 4: me.jpg (Sliding Photo Mode Sesuai Sketsa) -->
+      <!-- Jendela 4: me.jpg (Carousel Sesuai Sketsa) -->
       <div
         v-show="windows.photo.isOpen"
-        class="window"
+        class="window photo-window"
         :style="{
           top: windows.photo.top + 'px',
           left: windows.photo.left + 'px',
@@ -318,13 +368,54 @@ onUnmounted(() => {
           <span>me.jpg</span>
           <button class="close-btn" @click.stop="closeWindow('photo')">✕</button>
         </div>
-        <div class="window-content photo-content">
-          <div v-if="portfolioData.me_photo" class="photo-wrapper">
-            <img :src="portfolioData.me_photo" alt="me.jpg" class="profile-img" />
-          </div>
-          <div v-else class="photo-placeholder">
-            <p>Belum ada foto me.jpg.</p>
-            <small>Unggah foto lewat admin panel.</small>
+        <div class="window-content photo-slider-body">
+          <!-- Frame Layar Foto -->
+          <!-- Frame Layar Foto -->
+          <div class="photo-display-container">
+            <img
+              v-if="photoList.length > 0"
+              :src="getFullPhotoUrl(photoList[currentPhotoIndex])"
+              alt="me.jpg"
+              class="slider-image"
+            />
+            <div v-else class="empty-photo">
+              <p>Belum ada foto me.jpg.</p>
+              <small>Unggah via admin panel.</small>
+            </div>
+
+            <!-- Tombol Panah Navigasi Slider (Kiri & Kanan) -->
+            <button
+              v-if="photoList.length > 1"
+              class="nav-arrow left-arrow"
+              @click.stop="prevPhoto"
+            >
+              ‹
+            </button>
+            <button
+              v-if="photoList.length > 1"
+              class="nav-arrow right-arrow"
+              @click.stop="nextPhoto"
+            >
+              ›
+            </button>
+
+            <!-- Indikator Dots Melayang di Dalam Foto Sesuai Sketsa -->
+            <div class="slider-dots">
+              <template v-if="photoList.length > 1">
+                <button
+                  v-for="(_, idx) in photoList"
+                  :key="idx"
+                  class="dot-btn"
+                  :class="{ active: currentPhotoIndex === idx }"
+                  @click.stop="setPhotoIndex(idx)"
+                ></button>
+              </template>
+              <template v-else>
+                <span class="dot-btn active"></span>
+                <span class="dot-btn"></span>
+                <span class="dot-btn"></span>
+              </template>
+            </div>
           </div>
         </div>
       </div>
@@ -475,22 +566,110 @@ header {
   margin-top: 8px;
 }
 
-.photo-content {
-  padding: 8px;
-}
-
-.profile-img {
-  width: 100%;
-  height: auto;
-  display: block;
+/* Photo Window & Slider Sesuai Sketsa */
+.photo-window {
   border: 1px solid #333;
-  filter: grayscale(40%);
+  background-color: #0d0d0d;
 }
 
-.photo-placeholder {
-  padding: 20px 10px;
+.photo-slider-body {
+  padding: 12px;
+  background-color: #0d0d0d;
+}
+
+/* Bingkai Area Tampilan Foto */
+.photo-display-container {
+  position: relative;
+  width: 100%;
+  height: 300px;
+  background-color: #d1d5db;
+  border-radius: 2px;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.slider-image {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.empty-photo {
   text-align: center;
-  color: #777;
+  color: #333;
+  font-size: 12px;
+  padding: 10px;
+}
+
+/* Tombol Panah Slider */
+.nav-arrow {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  background: rgba(0, 0, 0, 0.45);
+  color: #fff;
+  border: none;
+  font-size: 22px;
+  width: 28px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  border-radius: 50%;
+  transition: background 0.2s;
+}
+
+.nav-arrow:hover {
+  background: rgba(0, 0, 0, 0.8);
+}
+
+.left-arrow {
+  left: 6px;
+}
+
+.right-arrow {
+  right: 6px;
+}
+
+/* Dots Indikator Sesuai Gambar Sketsa */
+.slider-dots {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+  align-items: center;
+  z-index: 5;
+}
+
+/* Bulatan Titik Sesuai Gambar Sketsa */
+.dot-btn {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: none;
+  background-color: rgba(255, 255, 255, 0.4);
+  cursor: pointer;
+  padding: 0;
+  display: inline-block;
+  transition: all 0.2s ease;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+}
+
+.dot-btn:hover {
+  background-color: rgba(255, 255, 255, 0.8);
+}
+
+/* Titik yang Aktif */
+.dot-btn.active {
+  background-color: #ffffff;
+  transform: scale(1.15);
 }
 
 .project-link {

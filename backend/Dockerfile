@@ -1,6 +1,5 @@
 FROM dunglas/frankenphp:1-php8.4-alpine
 
-# Cukup pasang pdo_mysql dan zip (hanya butuh hitungan detik, tanpa kompilasi C++ berat)
 RUN install-php-extensions \
     pdo_mysql \
     zip
@@ -9,7 +8,6 @@ COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 
 WORKDIR /app
 
-# Cache layer dependensi Composer
 COPY composer.json composer.lock ./
 RUN composer install --no-dev --no-scripts --no-autoloader --prefer-dist
 

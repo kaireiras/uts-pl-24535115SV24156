@@ -1,7 +1,4 @@
 services:
-  # -----------------------------------------------------------
-  # 1. Service Basis Data (MySQL)
-  # -----------------------------------------------------------
   database:
     image: mysql:8.0
     container_name: portfolio_database
@@ -23,12 +20,6 @@ services:
       timeout: 5s
       retries: 5
 
-  # -----------------------------------------------------------
-  # 2. Service Backend Laravel (FrankenPHP)
-  # -----------------------------------------------------------
-  # -----------------------------------------------------------
-  # 2. Service Backend Laravel (FrankenPHP)
-  # -----------------------------------------------------------
   backend:
     build:
       context: ./backend
@@ -42,26 +33,37 @@ services:
       APP_ENV: production
       APP_DEBUG: "false"
       APP_KEY: ${APP_KEY}
+      LOG_CHANNEL: stack
+      LOG_STACK: stderr
+      LOG_LEVEL: debug
       DB_CONNECTION: mysql
       DB_HOST: database
       DB_PORT: 3306
       DB_DATABASE: ${DB_DATABASE:-portfolio_db}
       DB_USERNAME: ${DB_USERNAME:-kaireiras_user}
       DB_PASSWORD: ${DB_PASSWORD:-secret_db_password}
-      # Konfigurasi FrankenPHP mode standar (tanpa worker loop)
       SERVER_NAME: ":80"
       CADDY_GLOBAL_OPTIONS: "auto_https off"
     volumes:
+      - ./backend:/app
       - ./backend/storage:/app/storage
     depends_on:
       database:
         condition: service_healthy
     networks:
       - portfolio-network
+    healthcheck:
+      test: "curl -f http://localhost/api/health || exit 1"
+      interval: 5s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
 
-  # -----------------------------------------------------------
-  # 3. Service Frontend (Vue 3 di Nginx)
-  # -----------------------------------------------------------
   frontend:
     build:
       context: ./frontend
