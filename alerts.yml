@@ -1,0 +1,12 @@
+groups:
+  - name: monitoring_alerts
+    rules:
+      - alert: ServiceDown
+        expr: up == 0
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: "Layanan {{ $labels.job }} tidak merespons"
+          description: "Target {{ $labels.instance }} mati lebih dari 30 detik."
+          action: "Jalankan 'docker compose ps' untuk cek kontainer mati, lalu jalankan 'docker compose logs {{ $labels.job }}' untuk periksa error crash dan hidupkan kembali dengan'docker compose start {{ $labels.job }}'."

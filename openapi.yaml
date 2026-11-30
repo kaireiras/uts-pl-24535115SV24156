@@ -1,0 +1,183 @@
+---
+
+#### 3. File: `openapi.yaml`
+*Kontrak API lengkap dengan definisi skema request, kode respons sukses (`200`, `201`), serta kode respons error (`401`, `404`, `422`).*
+
+```yaml
+openapi: 3.0.3
+info:
+  title: Portfolio Testimonials API
+  description: Kontrak API untuk fitur ulasan pengunjung (Guestbook & Testimonials) dengan moderasi dan batas kuota per email.
+  version: 1.0.0
+
+servers:
+  - url: http://localhost:8000/api
+    description: Local Development / Docker Compose Backend
+
+paths:
+  /testimonials:
+    get:
+      summary: Mengambil daftar ulasan yang sudah disetujui
+      description: Mengembalikan seluruh ulasan dengan status is_approved = true, diurutkan dari yang terbaru.
+      responses:
+        '200':
+          description: Daftar ulasan berhasil diambil
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: success
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Testimonial'
+
+    post:
+      summary: Mengirimkan ulasan baru dari pengunjung
+      description: Menyimpan ulasan dengan status awal is_approved = false. Ditolak jika email sudah mengirim 2 ulasan atau pesan mengandung URL.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TestimonialInput'
+      responses:
+        '201':
+          description: Ulasan berhasil dikirim dan menunggu moderasi
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: success
+                  message:
+                    type: string
+                    example: Ulasan berhasil dikirim dan menunggu persetujuan admin.
+                  data:
+                    $ref: '#/components/schemas/Testimonial'
+        '422':
+          description: Validasi gagal, kuota email terlampaui (maksimal 2), atau pesan mengandung URL spam
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
+
+  /testimonials/{id}/approve:
+    patch:
+      summary: Menyetujui ulasan agar tampil ke publik (Khusus Admin)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+          description: ID ulasan yang akan disetujui
+      responses:
+        '200':
+          description: Ulasan berhasil disetujui
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: success
+                  message:
+                    type: string
+                    example: Ulasan berhasil disetujui.
+                  data:
+                    $ref: '#/components/schemas/Testimonial'
+        '401':
+          description: Tidak terotentikasi (Token Sanctum tidak valid atau tidak disertakan)
+        '404':
+          description: Data ulasan tidak ditemukan
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: Sanctum
+
+  schemas:
+    TestimonialInput:
+      type: object
+      required:
+        - author_name
+        - author_email
+        - rating
+        - message
+      properties:
+        author_name:
+          type: string
+          maxLength: 100
+          example: Budi Santoso
+        author_email:
+          type: string
+          format: email
+          maxLength: 150
+          example: budi@example.com
+        role_company:
+          type: string
+          nullable: true
+          maxLength: 100
+          example: Tech Lead di PT Maju Jaya
+        rating:
+          type: integer
+          minimum: 1
+          maximum: 5
+          example: 5
+        message:
+          type: string
+          minLength: 20
+          example: Kerja sama pengembangan sistem sangat rapi, komunikatif, dan tepat waktu.
+
+    Testimonial:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 1
+        author_name:
+          type: string
+          example: Budi Santoso
+        role_company:
+          type: string
+          nullable: true
+          example: Tech Lead di PT Maju Jaya
+        rating:
+          type: integer
+          example: 5
+        message:
+          type: string
+          example: Kerja sama pengembangan sistem sangat rapi, komunikatif, dan tepat waktu.
+        is_approved:
+          type: boolean
+          example: false
+        created_at:
+          type: string
+          format: date-time
+
+    ValidationError:
+      type: object
+      properties:
+        status:
+          type: string
+          example: error
+        message:
+          type: string
+          example: Validasi gagal.
+        errors:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              type: string
