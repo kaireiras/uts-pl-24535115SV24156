@@ -4,6 +4,7 @@ use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\ProjectController;
 use App\Http\Controllers\SettingController;
+use App\Http\Controllers\TestimonialController;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Cache;
@@ -17,6 +18,8 @@ Route::post('/login', [AuthController::class, 'login']);
 Route::get('/portfolio-data', [SettingController::class, 'getPortfolioData']);
 Route::get('/projects', [ProjectController::class, 'index']);
 Route::get('/projects/{id}', [ProjectController::class, 'show']);
+Route::get('/testimonials', [TestimonialController::class, 'index']);
+Route::post('/testimonials', [TestimonialController::class, 'store']);
 
 /*
 |--------------------------------------------------------------------------
@@ -36,6 +39,10 @@ Route::middleware('auth:sanctum')->group(function () {
     // Admin Settings (Edit About & Upload me.jpg)
     Route::post('/settings/about', [SettingController::class, 'updateAbout']);
     Route::post('/settings/upload-photo', [SettingController::class, 'uploadPhoto']);
+
+    // Admin Testimonials Moderation
+    Route::get('/admin/testimonials', [TestimonialController::class, 'adminIndex']);
+    Route::patch('/testimonials/{id}/approve', [TestimonialController::class, 'approve']);
 });
 
 
