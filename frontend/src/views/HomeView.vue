@@ -23,6 +23,24 @@ let timer = null;
 const worksSearchQuery = ref('');
 
 // ==========================================
+// STATE & METODE TESTIMONIALS (GUESTBOOK)
+// ==========================================
+const testimonials = ref([]);
+const isLoadingTestimonials = ref(false);
+const isSubmittingTestimonial = ref(false);
+const testimonialSuccess = ref('');
+const testimonialErrors = ref({});
+const testimonialGeneralError = ref('');
+
+const testimonialForm = reactive({
+  author_name: '',
+  author_email: '',
+  role_company: '',
+  rating: 5,
+  message: '',
+});
+
+// ==========================================
 // STATE & METODE SLIDER FOTO (CAROUSEL)
 // ==========================================
 const currentPhotoIndex = ref(0);
@@ -120,6 +138,12 @@ const windows = reactive({
     left: 400,
     zIndex: 13,
   },
+  testimonials: {
+    isOpen: false,
+    top: 90,
+    left: 300,
+    zIndex: 14,
+  },
 });
 
 // Penempatan posisi jendela di tengah layar secara proporsional
@@ -145,6 +169,10 @@ function centerWindows() {
   // Window Photo me.jpg (Lebar 300px)
   windows.photo.left = Math.max(50, midX + 160);
   windows.photo.top = Math.max(60, midY - 160);
+
+  // Window Testimonials (Lebar 440px)
+  windows.testimonials.left = Math.max(30, midX - 220);
+  windows.testimonials.top = Math.max(55, midY - 190);
 }
 
 // Ambil bundle data dari Laravel API
@@ -156,6 +184,55 @@ async function fetchPortfolioData() {
     console.error('Gagal mengambil data dari Laravel:', error);
   } finally {
     isLoading.value = false;
+  }
+}
+
+// Ambil ulasan yang sudah disetujui
+async function fetchTestimonials() {
+  isLoadingTestimonials.value = true;
+  try {
+    const response = await api.get('/testimonials');
+    testimonials.value = response.data.data || [];
+  } catch (error) {
+    console.error('Gagal mengambil ulasan:', error);
+  } finally {
+    isLoadingTestimonials.value = false;
+  }
+}
+
+// Kirim ulasan baru dari pengunjung
+async function submitTestimonial() {
+  isSubmittingTestimonial.value = true;
+  testimonialSuccess.value = '';
+  testimonialErrors.value = {};
+  testimonialGeneralError.value = '';
+
+  try {
+    const response = await api.post('/testimonials', {
+      author_name: testimonialForm.author_name,
+      author_email: testimonialForm.author_email,
+      role_company: testimonialForm.role_company || null,
+      rating: Number(testimonialForm.rating),
+      message: testimonialForm.message,
+    });
+
+    testimonialSuccess.value =
+      response.data?.message || 'Ulasan berhasil dikirim dan menunggu persetujuan admin.';
+    testimonialForm.author_name = '';
+    testimonialForm.author_email = '';
+    testimonialForm.role_company = '';
+    testimonialForm.rating = 5;
+    testimonialForm.message = '';
+  } catch (error) {
+    if (error.response?.status === 422) {
+      testimonialErrors.value = error.response.data?.errors || {};
+      testimonialGeneralError.value =
+        error.response.data?.message || 'Validasi gagal. Periksa kembali isian Anda.';
+    } else {
+      testimonialGeneralError.value = 'Terjadi kesalahan saat mengirim ulasan.';
+    }
+  } finally {
+    isSubmittingTestimonial.value = false;
   }
 }
 
@@ -201,6 +278,7 @@ function startDrag(key, event) {
 onMounted(() => {
   centerWindows();
   fetchPortfolioData();
+  fetchTestimonials();
 
   // Jalankan jam real-time
   updateClock();
@@ -220,6 +298,7 @@ onUnmounted(() => {
       <div class="nav-links">
         <span @click="openWindow('about')">Home</span>
         <span @click="openWindow('works')">Works</span>
+        <span @click="openWindow('testimonials')">Guestbook</span>
         <span @click="openWindow('about')">About</span>
       </div>
       <div>{{ currentTime }}</div>
@@ -232,6 +311,7 @@ onUnmounted(() => {
         <button class="icon-btn" @click="openWindow('project')">📄 Featured Project</button>
         <button class="icon-btn" @click="openWindow('works')">💼 Works Gallery</button>
         <button class="icon-btn" @click="openWindow('photo')">🖼️ me.jpg</button>
+        <button class="icon-btn" @click="openWindow('testimonials')">💬 Guestbook</button>
       </div>
 
       <!-- Jendela 1: About -->
@@ -417,6 +497,127 @@ onUnmounted(() => {
               </template>
             </div>
           </div>
+        </div>
+      </div>
+
+      <!-- Jendela 5: Guestbook & Testimonials -->
+      <div
+        v-show="windows.testimonials.isOpen"
+        class="window"
+        :style="{
+          top: windows.testimonials.top + 'px',
+          left: windows.testimonials.left + 'px',
+          zIndex: windows.testimonials.zIndex,
+          width: '440px'
+        }"
+        @mousedown="bringToFront('testimonials')"
+      >
+        <div class="window-header" @mousedown="startDrag('testimonials', $event)">
+          <span>Guestbook & Testimonials ({{ testimonials.length }})</span>
+          <button class="close-btn" @click.stop="closeWindow('testimonials')">✕</button>
+        </div>
+        <div class="window-content testimonials-scroll">
+          <!-- Daftar Ulasan Terverifikasi -->
+          <div class="testimonials-list">
+            <div v-if="isLoadingTestimonials">
+              <p>Memuat ulasan...</p>
+            </div>
+            <div v-else-if="testimonials.length === 0">
+              <p class="empty-search">Belum ada ulasan yang ditampilkan.</p>
+            </div>
+            <div
+              v-for="item in testimonials"
+              :key="item.id"
+              class="works-item"
+            >
+              <div class="works-item-header">
+                <span class="works-item-title">{{ item.author_name }}</span>
+                <span class="testimonial-stars">{{ '★'.repeat(item.rating) }}{{ '☆'.repeat(5 - item.rating) }}</span>
+              </div>
+              <div v-if="item.role_company" class="testimonial-role">
+                {{ item.role_company }}
+              </div>
+              <p class="works-item-desc">{{ item.message }}</p>
+            </div>
+          </div>
+
+          <!-- Form Kirim Ulasan Baru -->
+          <form class="testimonial-form" @submit.prevent="submitTestimonial">
+            <div class="testimonial-form-title">&gt; tulis ulasan baru</div>
+
+            <div v-if="testimonialSuccess" class="testimonial-alert-success">
+              {{ testimonialSuccess }}
+            </div>
+            <div v-if="testimonialGeneralError" class="testimonial-alert-error">
+              {{ testimonialGeneralError }}
+            </div>
+
+            <div class="testimonial-field">
+              <input
+                v-model="testimonialForm.author_name"
+                type="text"
+                placeholder="Nama lengkap *"
+                maxlength="100"
+                class="testimonial-input"
+                required
+              />
+              <span v-if="testimonialErrors.author_name" class="field-error">
+                {{ testimonialErrors.author_name[0] }}
+              </span>
+            </div>
+
+            <div class="testimonial-field">
+              <input
+                v-model="testimonialForm.author_email"
+                type="email"
+                placeholder="Email (maks. 2 ulasan) *"
+                maxlength="150"
+                class="testimonial-input"
+                required
+              />
+              <span v-if="testimonialErrors.author_email" class="field-error">
+                {{ testimonialErrors.author_email[0] }}
+              </span>
+            </div>
+
+            <div class="testimonial-field-row">
+              <input
+                v-model="testimonialForm.role_company"
+                type="text"
+                placeholder="Peran / Perusahaan (opsional)"
+                maxlength="100"
+                class="testimonial-input"
+              />
+              <select v-model="testimonialForm.rating" class="testimonial-select">
+                <option :value="5">5 ★</option>
+                <option :value="4">4 ★</option>
+                <option :value="3">3 ★</option>
+                <option :value="2">2 ★</option>
+                <option :value="1">1 ★</option>
+              </select>
+            </div>
+
+            <div class="testimonial-field">
+              <textarea
+                v-model="testimonialForm.message"
+                rows="3"
+                placeholder="Tulis ulasan minimal 20 karakter (tanpa tautan/URL)..."
+                class="testimonial-textarea"
+                required
+              ></textarea>
+              <span v-if="testimonialErrors.message" class="field-error">
+                {{ testimonialErrors.message[0] }}
+              </span>
+            </div>
+
+            <button
+              type="submit"
+              class="testimonial-submit-btn"
+              :disabled="isSubmittingTestimonial"
+            >
+              {{ isSubmittingTestimonial ? 'Mengirim...' : 'Kirim Ulasan' }}
+            </button>
+          </form>
         </div>
       </div>
     </main>
@@ -737,5 +938,122 @@ header {
   padding: 1px 4px;
   font-weight: bold;
   border-radius: 2px;
+}
+
+.testimonials-scroll {
+  max-height: 400px;
+  overflow-y: auto;
+  user-select: text;
+}
+
+.testimonials-scroll::-webkit-scrollbar {
+  width: 5px;
+}
+
+.testimonials-scroll::-webkit-scrollbar-thumb {
+  background: #333;
+  border-radius: 2px;
+}
+
+.testimonials-list {
+  margin-bottom: 14px;
+}
+
+.testimonial-stars {
+  color: #ffd54f;
+  font-size: 12px;
+  letter-spacing: 1px;
+}
+
+.testimonial-role {
+  font-size: 11px;
+  color: #888888;
+  margin-bottom: 4px;
+}
+
+.testimonial-form {
+  border-top: 1px solid #333;
+  padding-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.testimonial-form-title {
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: bold;
+}
+
+.testimonial-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.testimonial-field-row {
+  display: flex;
+  gap: 8px;
+}
+
+.testimonial-input,
+.testimonial-select,
+.testimonial-textarea {
+  background: #1a1a1a;
+  border: 1px solid #333;
+  color: #eaeaea;
+  padding: 6px 8px;
+  font-size: 12px;
+  border-radius: 2px;
+  width: 100%;
+}
+
+.testimonial-select {
+  width: 80px;
+  flex-shrink: 0;
+}
+
+.testimonial-input:focus,
+.testimonial-select:focus,
+.testimonial-textarea:focus {
+  outline: none;
+  border-color: #64b5f6;
+}
+
+.testimonial-submit-btn {
+  background: #eaeaea;
+  color: #121212;
+  border: none;
+  padding: 7px 12px;
+  font-size: 12px;
+  font-weight: bold;
+  cursor: pointer;
+  border-radius: 2px;
+}
+
+.testimonial-submit-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.testimonial-alert-success {
+  background: #1b3b24;
+  border: 1px solid #2e7d32;
+  color: #a5d6a7;
+  padding: 6px 8px;
+  font-size: 11px;
+}
+
+.testimonial-alert-error {
+  background: #3b1b1b;
+  border: 1px solid #c62828;
+  color: #ef9a9a;
+  padding: 6px 8px;
+  font-size: 11px;
+}
+
+.field-error {
+  color: #ef9a9a;
+  font-size: 11px;
 }
 </style>

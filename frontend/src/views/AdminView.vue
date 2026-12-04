@@ -11,8 +11,10 @@ const searchQuery = ref('');
 const isLoading = ref(false);
 const message = ref('');
 
-// Data Projects, About, dan Foto Slider me.jpg
+// Data Projects, Testimonials, About, dan Foto Slider me.jpg
 const projects = ref([]);
+const testimonials = ref([]);
+const approvingId = ref(null);
 const aboutForm = reactive({
   title: '',
   bio: '',
@@ -49,12 +51,14 @@ function getFullPhotoUrl(url) {
 async function loadData() {
   isLoading.value = true;
   try {
-    const [resProjects, resPortfolio] = await Promise.all([
+    const [resProjects, resPortfolio, resTestimonials] = await Promise.all([
       api.get('/projects'),
       api.get('/portfolio-data'),
+      api.get('/admin/testimonials'),
     ]);
 
     projects.value = resProjects.data.data || [];
+    testimonials.value = resTestimonials.data.data || [];
     if (resPortfolio.data.about) {
       aboutForm.title = resPortfolio.data.about.title || '';
       aboutForm.bio = resPortfolio.data.about.bio || '';
@@ -153,6 +157,24 @@ async function deleteProject(id) {
   } catch (error) {
     console.error('Gagal hapus project:', error);
     handleAuthError(error);
+  }
+}
+
+// Setujui ulasan pengunjung
+async function approveTestimonial(id) {
+  approvingId.value = id;
+  try {
+    const res = await api.patch(`/testimonials/${id}/approve`);
+    const updated = res.data?.data;
+    testimonials.value = testimonials.value.map((t) =>
+      t.id === id ? (updated || { ...t, is_approved: true }) : t
+    );
+  } catch (error) {
+    console.error('Gagal menyetujui ulasan:', error);
+    handleAuthError(error);
+    alert(error.response?.data?.message || 'Gagal menyetujui ulasan.');
+  } finally {
+    approvingId.value = null;
   }
 }
 
@@ -261,6 +283,12 @@ function goBackHome() {
           @click="currentTab = 'about'"
         >
           about & foto
+        </button>
+        <button
+          :class="['nav-link', { active: currentTab === 'testimonials' }]"
+          @click="currentTab = 'testimonials'"
+        >
+          ulasan
         </button>
         <button class="nav-link" @click="goBackHome">
           lihat publik
@@ -467,6 +495,58 @@ function goBackHome() {
             </div>
           </div>
         </div>
+      </section>
+
+      <!-- 4. TAB MODERASI ULASAN PENGUNJUNG -->
+      <section v-else-if="currentTab === 'testimonials'" class="content-section">
+        <h1 class="page-title">moderasi ulasan pengunjung</h1>
+
+        <div class="toolbar">
+          <span class="count-label">{{ testimonials.length }} ulasan</span>
+        </div>
+
+        <table class="minimal-table">
+          <thead>
+            <tr>
+              <th style="width: 28%;">pengirim</th>
+              <th style="width: 42%;">ulasan</th>
+              <th style="width: 15%;">status</th>
+              <th style="width: 15%; text-align: right;">aksi</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-if="testimonials.length === 0">
+              <td colspan="4" class="empty-state">
+                {{ isLoading ? 'Memuat data...' : 'Belum ada ulasan masuk.' }}
+              </td>
+            </tr>
+            <tr v-for="item in testimonials" :key="item.id">
+              <td>
+                <div class="item-title">{{ item.author_name }} ({{ item.rating }}★)</div>
+                <div class="item-desc">{{ item.author_email }}</div>
+                <div v-if="item.role_company" class="item-desc">{{ item.role_company }}</div>
+              </td>
+              <td>
+                <div class="item-desc">{{ item.message }}</div>
+              </td>
+              <td>
+                <span v-if="item.is_approved" class="tag-featured">approved</span>
+                <span v-else class="text-muted">pending</span>
+              </td>
+              <td style="text-align: right;">
+                <button
+                  v-if="!item.is_approved"
+                  class="action-btn"
+                  :disabled="approvingId === item.id"
+                  @click="approveTestimonial(item.id)"
+                >
+                  {{ approvingId === item.id ? 'proses...' : 'approve' }}
+                </button>
+                <span v-else class="text-muted">-</span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
       </section>
     </main>
   </div>
