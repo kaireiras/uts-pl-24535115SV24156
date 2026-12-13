@@ -1,0 +1,40 @@
+name: Trivy Container Security Scan
+
+on:
+  push:
+    branches: [ main, dev, feature/works-search ]
+  schedule:
+    - cron: '0 2 * * 0'
+
+jobs:
+  trivy-scan:
+    name: Scan Images (CRITICAL & HIGH)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build backend & frontend images
+        run: |
+          docker build -t portfolio-backend:scan ./backend
+          docker build -t portfolio-frontend:scan ./frontend
+
+      - name: Run Trivy vulnerability scanner (Backend)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: 'portfolio-backend:scan'
+          format: 'table'
+          exit-code: '1'
+          ignore-unfixed: true
+          vuln-type: 'os,library'
+          severity: 'CRITICAL,HIGH'
+
+      - name: Run Trivy vulnerability scanner (Frontend)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: 'portfolio-frontend:scan'
+          format: 'table'
+          exit-code: '1'
+          ignore-unfixed: true
+          vuln-type: 'os,library'
+          severity: 'CRITICAL,HIGH'

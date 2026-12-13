@@ -1,16 +1,22 @@
-# Stage 1: Build Vue dengan Vite
-FROM node:20-alpine AS build
+# Stage 1: Build Vue dengan Node 22 Slim terkunci (mendukung Vite 8 & Rolldown)
+FROM node:22.14.0-slim AS build
 WORKDIR /app
-COPY package*.json ./
+COPY package.json ./
 RUN npm install
 COPY . .
 RUN npm run build
 
-# Stage 2: Serve dengan Nginx
-FROM nginx:alpine
-COPY --from=build /app/dist /usr/share/nginx/html
-# Salin konfigurasi custom Nginx untuk SPA router
-COPY nginx.conf /etc/nginx/conf.d/default.conf
+# Stage 2: Serve dengan Nginx Unprivileged Alpine versi terkunci (non-root)
+FROM nginxinc/nginx-unprivileged:1.27.4-alpine
 
-EXPOSE 80
+USER root
+RUN apk update && apk upgrade --no-cache
+
+COPY --from=build --chown=nginx:nginx /app/dist /usr/share/nginx/html
+COPY --chown=nginx:nginx nginx.conf /etc/nginx/conf.d/default.conf
+
+EXPOSE 8080
+
+USER nginx
+
 CMD ["nginx", "-g", "daemon off;"]

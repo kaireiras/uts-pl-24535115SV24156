@@ -1,17 +1,15 @@
 services:
   database:
-    image: mysql:8.0
+    image: mysql:8.0.46
     container_name: portfolio_database
     restart: unless-stopped
     environment:
       MYSQL_DATABASE: ${DB_DATABASE:-portfolio_db}
       MYSQL_USER: ${DB_USERNAME:-kaireiras_user}
-      MYSQL_PASSWORD: ${DB_PASSWORD:-secret_db_password}
-      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-secret_root_password}
+      MYSQL_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD wajib diisi di .env}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?DB_ROOT_PASSWORD wajib diisi di .env}
     volumes:
       - db_data:/var/lib/mysql
-    ports:
-      - "3307:3306"
     networks:
       - portfolio-network
     healthcheck:
@@ -28,12 +26,12 @@ services:
     container_name: portfolio_backend
     restart: unless-stopped
     ports:
-      - "8000:80"
+      - "8000:8000"
     environment:
       APP_NAME: "Kaireiras Portfolio"
       APP_ENV: production
       APP_DEBUG: "false"
-      APP_KEY: ${APP_KEY}
+      APP_KEY: ${APP_KEY:?APP_KEY wajib diisi di .env}
       LOG_CHANNEL: stack
       LOG_STACK: stderr
       LOG_LEVEL: debug
@@ -42,11 +40,10 @@ services:
       DB_PORT: 3306
       DB_DATABASE: ${DB_DATABASE:-portfolio_db}
       DB_USERNAME: ${DB_USERNAME:-kaireiras_user}
-      DB_PASSWORD: ${DB_PASSWORD:-secret_db_password}
-      SERVER_NAME: ":80"
+      DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD wajib diisi di .env}
+      SERVER_NAME: ":8000"
       CADDY_GLOBAL_OPTIONS: "auto_https off"
     volumes:
-      - ./backend:/app
       - ./backend/storage:/app/storage
     depends_on:
       database:
@@ -54,7 +51,7 @@ services:
     networks:
       - portfolio-network
     healthcheck:
-      test: "curl -f http://localhost/api/health || exit 1"
+      test: "curl -f http://localhost:8000/api/health || exit 1"
       interval: 5s
       timeout: 3s
       retries: 3
@@ -72,7 +69,7 @@ services:
     container_name: portfolio_frontend
     restart: unless-stopped
     ports:
-      - "${FRONTEND_PORT:-3000}:80"
+      - "${FRONTEND_PORT:-3000}:8080"
     depends_on:
       - backend
     networks:
@@ -92,8 +89,6 @@ services:
       - '--web.console.libraries=/etc/prometheus/console_libraries'
       - '--web.console.templates=/etc/prometheus/consoles'
       - '--web.enable-lifecycle'
-    ports:
-      - "9090:9090"
     networks:
       - portfolio-network
 
@@ -117,8 +112,6 @@ services:
       - /:/rootfs:ro
       - /sys:/sys:ro
       - /dev/disk/:/dev/disk:ro
-    ports:
-      - "8080:8080"
     networks:
       - portfolio-network
     healthcheck:
@@ -141,8 +134,6 @@ services:
       - '--path.rootfs=/rootfs'
       - '--path.sysfs=/host/sys'
       - '--collector.filesystem.mount-points-exclude=^/(sys|proc|dev|host|etc)($$|/)'
-    ports:
-      - "9100:9100"
     networks:
       - portfolio-network
 
